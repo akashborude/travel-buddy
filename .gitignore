@@ -15,7 +15,9 @@ frontend/.env
 .wrangler/
 .DS_Store
 Thumbs.db
-.vscode/
+!.vscode/
+.vscode/*
+!.vscode/mcp.json
 .idea/
 .npm-cache/
 .neon
