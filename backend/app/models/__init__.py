@@ -131,6 +131,10 @@ class Order(TimestampMixin, Base):
     admin_note: Mapped[str] = mapped_column(Text, default="")
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
+    subtotal: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    discount_amount: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    coupon_code: Mapped[str | None] = mapped_column(String(20), nullable=True)
+
     customer: Mapped[Customer] = relationship()
     items: Mapped[list["OrderItem"]] = relationship(back_populates="order", cascade="all, delete-orphan")
     payments: Mapped[list["Payment"]] = relationship(back_populates="order", cascade="all, delete-orphan")
@@ -145,6 +149,9 @@ class OrderItem(Base):
     pax: Mapped[int] = mapped_column(Integer)
     unit_price: Mapped[int] = mapped_column(Integer)
     pickup_point: Mapped[str] = mapped_column(String(160), default="")
+
+    discount_amount: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    coupon_id: Mapped[int | None] = mapped_column(ForeignKey("coupons.id", ondelete="SET NULL"), index=True, nullable=True)
 
     order: Mapped[Order] = relationship(back_populates="items")
     batch: Mapped[Batch] = relationship()
@@ -176,9 +183,16 @@ class Payment(TimestampMixin, Base):
     razorpay_order_id: Mapped[str] = mapped_column(String(64), default="")
     razorpay_payment_id: Mapped[str] = mapped_column(String(64), default="")
 
+    provider_ref: Mapped[str] = mapped_column(String(120), default="", server_default="", index=True)
+    provider_status: Mapped[str] = mapped_column(String(30), default="", server_default="")
+    provider_payload: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+
     order: Mapped[Order] = relationship(back_populates="payments")
 
 
+from app.models.growth import Coupon, Lead, WebhookEvent  # noqa: E402
+
 __all__ = [
+    "Coupon", "Lead", "WebhookEvent",
     "Admin", "Trek", "Batch", "Media", "Experience", "Customer", "Order", "OrderItem", "Participant", "Payment",
 ]

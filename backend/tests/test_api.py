@@ -3,7 +3,7 @@ from datetime import timedelta
 from sqlalchemy import update
 
 from app.core.db import SessionLocal
-from app.core.timeutil import utcnow
+from app.core.timeutil import today_ist, utcnow
 from app.models import Order
 from tests.conftest import order_payload
 
@@ -15,6 +15,13 @@ async def test_health(client):
 
 async def test_public_config(client):
     assert (await client.get("/api/config")).json()["seat_hold_minutes"] == 30
+
+
+async def test_public_stats_show_minimum_rounded_counts(client):
+    stats = (await client.get("/api/stats")).json()
+    assert stats["happy_travellers"] == 3000
+    assert stats["treks"] == 20
+    assert stats["batches_completed"] == 200
 
 
 async def test_admin_routes_require_login(client):
@@ -63,6 +70,55 @@ async def test_trek_listing_and_detail(client, trek_and_batch):
     assert len((await client.get("/api/treks?q=aadrai")).json()) == 1
 
 
+async def test_public_trek_detail_filters_and_serializes_related_content(client, admin_client, trek_and_batch, past_batch):
+    trek, upcoming = trek_and_batch
+    _, past = past_batch
+
+    closed_date = today_ist() + timedelta(days=14)
+    closed = await admin_client.post("/api/admin/batches", json={
+        "trek_id": trek["id"], "start_date": closed_date.isoformat(), "end_date": closed_date.isoformat(),
+        "price": 1499, "total_seats": 10,
+    })
+    cancelled_date = today_ist() + timedelta(days=21)
+    cancelled = await admin_client.post("/api/admin/batches", json={
+        "trek_id": trek["id"], "start_date": cancelled_date.isoformat(), "end_date": cancelled_date.isoformat(),
+        "price": 1499, "total_seats": 10,
+    })
+    assert closed.status_code == cancelled.status_code == 201
+    assert (await admin_client.patch(f"/api/admin/batches/{closed.json()['id']}", json={"status": "closed"})).status_code == 200
+    assert (await admin_client.patch(f"/api/admin/batches/{cancelled.json()['id']}", json={"status": "cancelled"})).status_code == 200
+
+    assert (await client.post("/api/orders", json=order_payload(upcoming["id"], pax=3))).status_code == 201
+
+    experiences = []
+    for name, rating, body in [("Asha", 4, "A memorable trail."), ("Mira", 5, "A wonderful waterfall."), ("Pending", 1, "Awaiting moderation.")]:
+        response = await client.post("/api/experiences", json={
+            "trek_id": trek["id"], "batch_id": past["id"], "name": name, "rating": rating, "body": body,
+        })
+        assert response.status_code == 201
+        experiences.append(response.json())
+    for experience in experiences[:2]:
+        assert (await admin_client.patch(f"/api/admin/experiences/{experience['id']}", json={"approved": True})).status_code == 200
+
+    image = await admin_client.post("/api/admin/media", json={
+        "batch_id": past["id"], "url": "https://images.example.com/aadrai.jpg", "kind": "image",
+    })
+    video = await admin_client.post("/api/admin/media", json={
+        "trek_id": trek["id"], "url": "https://videos.example.com/aadrai.mp4", "kind": "video",
+    })
+    assert image.status_code == video.status_code == 201
+
+    response = await client.get(f"/api/treks/{trek['slug']}")
+    assert response.status_code == 200
+    detail = response.json()
+    assert [batch["id"] for batch in detail["upcoming"]] == [upcoming["id"]]
+    assert detail["upcoming"][0]["seats_left"] == 0
+    assert [batch["id"] for batch in detail["past"]] == [past["id"]]
+    assert {experience["id"] for experience in detail["experiences"]} == {item["id"] for item in experiences[:2]}
+    assert detail["rating_avg"] == 4.5 and detail["rating_count"] == 2
+    assert {media["id"] for media in detail["gallery"]} == {image.json()["id"], video.json()["id"]}
+
+
 async def test_duplicate_and_invalid_slug(admin_client, trek_and_batch):
     assert (await admin_client.post("/api/admin/treks", json={"title": "Another", "slug": "aadrai-jungle-trek"})).status_code == 409
     r = await admin_client.post("/api/admin/treks", json={"title": "Bad", "slug": "Bad Slug!"})
@@ -101,7 +157,7 @@ async def test_full_booking_flow(client, admin_client, trek_and_batch):
 
     r = await admin_client.get(f"/api/admin/batches/{batch['id']}/participants.csv")
     assert r.status_code == 200 and "Person 0" in r.text
-    assert (await client.get("/api/stats")).json()["happy_travellers"] == 2
+    assert (await client.get("/api/stats")).json()["happy_travellers"] == 3000
 
 
 async def test_overbooking_prevented(client, trek_and_batch):

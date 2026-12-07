@@ -57,6 +57,11 @@ def _items_table(items: list[dict]) -> str:
         f"<td align='right'>{i['pax']} x Rs {i['unit_price']:,}</td></tr>"
         for i in items
     )
+    discount = sum(i.get("discount", 0) for i in items)
+    if discount:
+        subtotal = sum(i['pax'] * i['unit_price'] for i in items)
+        code = html.escape(str(next((i.get('coupon_code') for i in items if i.get('coupon_code')), '')))
+        rows += f"<tr><td>Subtotal: Rs {subtotal:,}<br>Coupon {code}</td><td align='right'>-Rs {discount:,}</td></tr>"
     return f"<table width='100%' style='font-size:14px;border-collapse:collapse'>{rows}</table>"
 
 

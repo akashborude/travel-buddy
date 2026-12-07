@@ -1,0 +1,24 @@
+# OPTIONAL. You don't need Docker - see README "Run locally" for the no-Docker way.
+# docker compose up --build  ->  site http://localhost:8080 · admin http://localhost:8080/admin (admin / ChangeMe@123)
+services:
+  db:
+    image: postgres:16-alpine
+    environment: { POSTGRES_USER: travelbuddy, POSTGRES_PASSWORD: travelbuddy, POSTGRES_DB: travelbuddy }
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U travelbuddy"], interval: 5s, retries: 10 }
+  api:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql://travelbuddy:travelbuddy@db:5432/travelbuddy
+      FRONTEND_URL: http://localhost:8080
+      CORS_ORIGINS: http://localhost:8080
+      ADMIN_USERNAME: admin
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-ChangeMe@123}
+    volumes: [media:/app/media]
+    ports: ["8000:8000"]
+    depends_on: { db: { condition: service_healthy } }
+  web:
+    build: ./frontend
+    ports: ["8080:80"]
+    depends_on: [api]
+volumes: { pgdata: {}, media: {} }

@@ -12,3 +12,5 @@ argon2-cffi==25.1.0
 python-multipart==0.0.32
 httpx==0.28.1
 slowapi==0.1.10
+instaloader==4.16
+requests==2.34.2

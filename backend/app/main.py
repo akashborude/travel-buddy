@@ -13,7 +13,7 @@ from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from sqlalchemy import text
 
-from app.api import admin, orders, public
+from app.api import admin, admin_growth, coupons, instagram, leads, orders, public, reviews, webhooks
 from app.core.config import settings
 from app.core.db import Base, SessionLocal, engine
 from app.core.ratelimit import limiter
@@ -86,6 +86,11 @@ async def health() -> dict:
     return {"status": "ok" if db_ok else "degraded", "db": db_ok, "env": settings.ENV, "storage": storage.storage_mode()}
 
 
+app.include_router(coupons.router, prefix="/api")
+app.include_router(instagram.router, prefix="/api")
+app.include_router(reviews.router, prefix="/api")
+app.include_router(leads.router, prefix="/api")
+app.include_router(admin_growth.router, prefix="/api")
 app.include_router(public.router, prefix="/api")
 app.include_router(orders.router, prefix="/api")
 app.include_router(admin.auth_router, prefix="/api")
@@ -94,3 +99,5 @@ app.include_router(admin.router, prefix="/api")
 # Serve locally-stored photos at /media/... (only used when Cloudinary is not configured).
 settings.local_media_path.mkdir(parents=True, exist_ok=True)
 app.mount("/media", StaticFiles(directory=settings.local_media_path), name="media")
+
+app.include_router(webhooks.router, prefix="/api")

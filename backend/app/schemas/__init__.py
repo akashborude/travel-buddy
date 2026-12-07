@@ -105,6 +105,7 @@ class TrekUpdate(BaseModel):
 
 
 class NextBatch(BaseModel):
+    is_this_weekend: bool = False
     id: int
     start_date: date
     end_date: date
@@ -133,6 +134,7 @@ class TrekSummary(ORM):
 
 
 class BatchPublic(BaseModel):
+    is_this_weekend: bool = False
     id: int
     trek_id: int
     start_date: date
@@ -338,6 +340,7 @@ class OrderItemIn(BaseModel):
 
 
 class OrderCreate(BaseModel):
+    coupon_code: str | None = Field(default=None, max_length=30)
     customer: CustomerIn
     items: list[OrderItemIn] = Field(min_length=1, max_length=10)
     emergency_contact_name: str = Field(min_length=2, max_length=120)
@@ -373,6 +376,7 @@ class ParticipantOut(ORM):
 
 
 class OrderItemOut(BaseModel):
+    discount_amount: int = 0
     batch_id: int
     trek_title: str
     trek_slug: str
@@ -396,6 +400,11 @@ class PaymentOut(ORM):
 
 
 class BookingOut(BaseModel):
+    payment_provider: str = "manual"
+    checkout: dict | None = None
+    subtotal: int = 0
+    discount_amount: int = 0
+    coupon_code: str | None = None
     code: str
     public_token: str
     status: OrderStatus
@@ -414,7 +423,8 @@ class BookingOut(BaseModel):
 
 
 class BookingLookup(BaseModel):
-    code: str = Field(min_length=3, max_length=20)
+    code: str = Field(default="", max_length=20)
+    name: str = Field(default="", max_length=120)
     phone: str
 
     @field_validator("phone")
@@ -423,11 +433,21 @@ class BookingLookup(BaseModel):
         return normalize_indian_phone(v)
 
 
+class BookingLookupMatch(BaseModel):
+    code_hint: str
+    created_at: datetime
+
+
 class BookingLookupOut(BaseModel):
-    public_token: str
+    public_token: str | None = None
+    matches: list[BookingLookupMatch] = Field(default_factory=list)
+    has_more: bool = False
 
 
 class OrderAdmin(BaseModel):
+    subtotal: int = 0
+    discount_amount: int = 0
+    coupon_code: str | None = None
     id: int
     code: str
     status: OrderStatus
@@ -493,6 +513,7 @@ class PublicStats(BaseModel):
 
 
 class DashboardOut(BaseModel):
+    leads_new: int = 0
     pending_verification: int
     pending_payment: int
     upcoming_batches: int

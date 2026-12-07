@@ -16,8 +16,9 @@ from app.core.config import settings
 from app.core.db import get_db
 from app.core.ratelimit import limiter
 from app.core.security import COOKIE_NAME, create_access_token, verify_password
-from app.core.timeutil import IST, today_ist, utcnow
+from app.core.timeutil import IST, today_ist
 from app.models import Admin, Batch, Customer, Experience, Media, Order, OrderItem, Participant, Payment, Trek
+from app.models.growth import Lead
 from app.schemas import (
     AdminOut,
     BatchAdmin,
@@ -46,6 +47,7 @@ from app.services import storage
 from app.services.inventory import expire_stale_orders, pax_by_status, seats_taken
 from app.services.links import booking_url
 from app.services.orders import ORDER_LOAD, email_items, load_order, order_admin
+from app.services.payments.confirm import confirm_order_core
 from app.services.serializers import batch_public, media_out, media_stats, trek_mini, trek_summaries
 
 auth_router = APIRouter(prefix="/admin", tags=["admin-auth"])
@@ -108,6 +110,7 @@ async def dashboard(db: AsyncSession = Depends(get_db)) -> DashboardOut:
         .where(Order.status == "CONFIRMED", Order.confirmed_at >= month_start)
     )
     return DashboardOut(
+        leads_new=int(await db.scalar(select(func.count(Lead.id)).where(Lead.status == "new")) or 0),
         pending_verification=await count_orders("PAYMENT_SUBMITTED"),
         pending_payment=await count_orders("PENDING_PAYMENT"),
         upcoming_batches=int(await db.scalar(
@@ -279,7 +282,7 @@ async def participants_csv(batch_id: int, db: AsyncSession = Depends(get_db)) ->
     rows = (await db.execute(
         select(Order.code, Order.status, Customer.name, Customer.phone, Customer.email, OrderItem.pickup_point,
                Participant.name, Participant.age, Participant.gender, Order.emergency_contact_name,
-               Order.emergency_contact_phone)
+               Order.emergency_contact_phone, Order.coupon_code, OrderItem.discount_amount)
         .join(OrderItem, OrderItem.order_id == Order.id).join(Customer, Customer.id == Order.customer_id)
         .join(Participant, Participant.order_item_id == OrderItem.id)
         .where(OrderItem.batch_id == b.id, Order.status.in_(("CONFIRMED", "PAYMENT_SUBMITTED")))
@@ -288,7 +291,7 @@ async def participants_csv(batch_id: int, db: AsyncSession = Depends(get_db)) ->
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow(["Booking", "Status", "Booked by", "Phone", "Email", "Pickup", "Participant", "Age", "Gender",
-                "Emergency contact", "Emergency phone"])
+                "Emergency contact", "Emergency phone", "Coupon", "Discount"])
     w.writerows(rows)
     filename = f"{b.trek.slug}-{b.start_date.isoformat()}-participants.csv"
     return StreamingResponse(iter([buf.getvalue()]), media_type="text/csv",
@@ -344,19 +347,9 @@ async def admin_get_order(order_id: int, db: AsyncSession = Depends(get_db)) -> 
 @router.post("/orders/{order_id}/confirm", response_model=OrderAdmin)
 async def confirm_order(order_id: int, background: BackgroundTasks, db: AsyncSession = Depends(get_db)) -> OrderAdmin:
     order = await _order_or_404(db, order_id)
-    if order.status not in ("PAYMENT_SUBMITTED", "PENDING_PAYMENT", "EXPIRED"):
-        raise HTTPException(409, f"Cannot confirm an order with status {order.status}")
-    if order.status == "EXPIRED":
-        taken = await seats_taken(db, [i.batch_id for i in order.items], exclude_order_id=order.id)
-        for item in order.items:
-            if item.pax > item.batch.total_seats - taken.get(item.batch_id, 0):
-                raise HTTPException(409, "Not enough seats left in this batch. Increase seats or refund.")
-    for p in order.payments:
-        if p.status == "SUBMITTED":
-            p.status = "VERIFIED"
-    order.status = "CONFIRMED"
-    order.confirmed_at = utcnow()
-    await db.commit()
+    if order.status == "CONFIRMED":
+        raise HTTPException(409, "Order is already confirmed")
+    await confirm_order_core(db, order, source="admin")
     order = await _order_or_404(db, order_id)
     subject, body = mail.booking_confirmed_email(order.customer.name, order.code, order.amount, email_items(order),
                                                  booking_url(order.public_token))
@@ -371,7 +364,7 @@ async def reject_order(order_id: int, data: RejectIn, background: BackgroundTask
     if order.status not in ("PAYMENT_SUBMITTED", "PENDING_PAYMENT"):
         raise HTTPException(409, f"Cannot reject an order with status {order.status}")
     for p in order.payments:
-        if p.status == "SUBMITTED":
+        if p.status in ("SUBMITTED", "PENDING"):
             p.status = "REJECTED"
     order.status = "REJECTED"
     if data.reason:

@@ -13,7 +13,10 @@ from app.core.timeutil import today_ist, utcnow
 from app.models import Batch, Customer, Order, OrderItem, Participant, Payment
 from app.schemas import BookingOut, OrderAdmin, OrderCreate, OrderItemOut, ParticipantOut, PaymentOut
 from app.services.inventory import expire_stale_orders, seats_taken
+from app.services.leads import mark_converted
 from app.services.links import booking_url, mask_phone, upi_uri, whatsapp_url
+from app.services.payments.gateway import checkout_info
+from app.services.pricing import price_items
 
 ORDER_LOAD = (
     selectinload(Order.customer),
@@ -49,7 +52,7 @@ async def create_order(db: AsyncSession, data: OrderCreate) -> Order:
     # Lock the batch rows (Postgres) so two people can't grab the last seats at the same time.
     batches = {
         b.id: b for b in (await db.execute(
-            select(Batch).where(Batch.id.in_(batch_ids)).with_for_update()
+            select(Batch).options(selectinload(Batch.trek)).where(Batch.id.in_(batch_ids)).order_by(Batch.id).with_for_update()
         )).scalars().all()
     }
     total_pax = sum(i.pax for i in data.items)
@@ -58,7 +61,6 @@ async def create_order(db: AsyncSession, data: OrderCreate) -> Order:
 
     taken = await seats_taken(db, batch_ids)
     today = today_ist()
-    amount = 0
     for item in data.items:
         b = batches.get(item.batch_id)
         if b is None:
@@ -70,7 +72,11 @@ async def create_order(db: AsyncSession, data: OrderCreate) -> Order:
             raise _conflict(f"Only {max(left, 0)} seat(s) left for {b.start_date:%d %b}")
         if b.pickup_points and item.pickup_point and item.pickup_point not in b.pickup_points:
             raise HTTPException(422, "Invalid pickup point")
-        amount += b.price * item.pax
+
+    priced = await price_items(db, [(batches[i.batch_id], i.pax) for i in data.items], data.coupon_code, lock_coupons=True)
+    if data.coupon_code and not priced.valid:
+        raise HTTPException(422, priced.message)
+    by_batch = {pi.batch_id: pi for pi in priced.items}
 
     customer = await db.scalar(select(Customer).where(Customer.phone == data.customer.phone))
     if customer is None:
@@ -81,8 +87,10 @@ async def create_order(db: AsyncSession, data: OrderCreate) -> Order:
         customer.email = str(data.customer.email)
     await db.flush()
 
+    await mark_converted(db, data.customer.phone)
     order = Order(
-        code=await _new_code(db), public_token=secrets.token_urlsafe(24), customer_id=customer.id, amount=amount,
+        code=await _new_code(db), public_token=secrets.token_urlsafe(24), customer_id=customer.id, amount=priced.total, subtotal=priced.subtotal,
+        discount_amount=priced.discount_amount, coupon_code=priced.code if priced.discount_amount else None,
         status="PENDING_PAYMENT", hold_expires_at=utcnow() + timedelta(minutes=settings.SEAT_HOLD_MINUTES),
         emergency_contact_name=data.emergency_contact_name, emergency_contact_phone=data.emergency_contact_phone,
         notes=data.notes,
@@ -90,6 +98,7 @@ async def create_order(db: AsyncSession, data: OrderCreate) -> Order:
     for item in data.items:
         b = batches[item.batch_id]
         oi = OrderItem(batch_id=b.id, pax=item.pax, unit_price=b.price,
+                       discount_amount=by_batch[b.id].discount, coupon_id=by_batch[b.id].coupon_id,
                        pickup_point=item.pickup_point or (b.pickup_points[0] if b.pickup_points else ""))
         oi.participants = [Participant(name=p.name, age=p.age, gender=p.gender) for p in item.participants]
         order.items.append(oi)
@@ -130,7 +139,7 @@ def _items_out(order: Order) -> list[OrderItemOut]:
         OrderItemOut(
             batch_id=i.batch_id, trek_title=i.batch.trek.title, trek_slug=i.batch.trek.slug,
             start_date=i.batch.start_date, end_date=i.batch.end_date, pax=i.pax, unit_price=i.unit_price,
-            subtotal=i.pax * i.unit_price, pickup_point=i.pickup_point,
+            subtotal=i.pax * i.unit_price, discount_amount=i.discount_amount, pickup_point=i.pickup_point,
             participants=[ParticipantOut.model_validate(p) for p in i.participants],
         )
         for i in order.items
@@ -142,7 +151,8 @@ def email_items(order: Order) -> list[dict]:
     for i in order.items:
         b = i.batch
         dates = f"{b.start_date:%d %b %Y}" if b.start_date == b.end_date else f"{b.start_date:%d %b} - {b.end_date:%d %b %Y}"
-        out.append({"trek_title": b.trek.title, "dates": dates, "pax": i.pax, "unit_price": i.unit_price})
+        out.append({"trek_title": b.trek.title, "dates": dates, "pax": i.pax, "unit_price": i.unit_price,
+                    "discount": i.discount_amount, "coupon_code": order.coupon_code})
     return out
 
 
@@ -153,12 +163,14 @@ def latest_utr(order: Order) -> str:
 
 def booking_out(order: Order) -> BookingOut:
     return BookingOut(
+        subtotal=order.subtotal, discount_amount=order.discount_amount, coupon_code=order.coupon_code,
         code=order.code, public_token=order.public_token, status=order.status, amount=order.amount,
         hold_expires_at=order.hold_expires_at, created_at=order.created_at, confirmed_at=order.confirmed_at,
         customer_name=order.customer.name, customer_email=order.customer.email,
         customer_phone_masked=mask_phone(order.customer.phone), items=_items_out(order),
         upi_uri=upi_uri(order.amount, order.code), upi_id=settings.UPI_ID, payee_name=settings.UPI_PAYEE_NAME,
-        utr=latest_utr(order),
+        utr=latest_utr(order), payment_provider="youpi" if checkout_info(order) else "manual",
+        checkout=checkout_info(order).model_dump() if checkout_info(order) else None,
     )
 
 
@@ -172,6 +184,8 @@ def whatsapp_message(order: Order) -> str:
         lines.append(f"About your TravelBuddy booking {order.code}:")
     for item in email_items(order):
         lines.append(f"\n- {item['trek_title']} ({item['dates']}) x {item['pax']}")
+    if order.discount_amount:
+        lines.append(f"\nSubtotal: Rs {order.subtotal:,}; coupon {order.coupon_code}: -Rs {order.discount_amount:,}")
     lines.append(f"\nAmount: Rs {order.amount:,}")
     lines.append(f"\nTicket: {booking_url(order.public_token)}")
     return "".join(lines)
@@ -179,6 +193,7 @@ def whatsapp_message(order: Order) -> str:
 
 def order_admin(order: Order) -> OrderAdmin:
     return OrderAdmin(
+        subtotal=order.subtotal, discount_amount=order.discount_amount, coupon_code=order.coupon_code,
         id=order.id, code=order.code, status=order.status, amount=order.amount, created_at=order.created_at,
         hold_expires_at=order.hold_expires_at, confirmed_at=order.confirmed_at, customer_name=order.customer.name,
         customer_email=order.customer.email, customer_phone=order.customer.phone,

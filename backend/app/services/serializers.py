@@ -4,6 +4,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.timeutil import today_ist
+from app.core.weekend import is_this_weekend
 from app.models import Batch, Media, Trek
 from app.schemas import BatchPublic, MediaOut, NextBatch, TrekMini, TrekSummary
 from app.services.inventory import seats_taken
@@ -46,6 +47,7 @@ def batch_public(b: Batch, taken: int, stats: tuple[int, str] | None = None) -> 
     return BatchPublic(
         id=b.id, trek_id=b.trek_id, start_date=b.start_date, end_date=b.end_date, price=b.price,
         total_seats=b.total_seats, seats_left=max(b.total_seats - taken, 0), pickup_points=list(b.pickup_points or []),
+        is_this_weekend=is_this_weekend(b.start_date, status=b.status, seats_left=max(b.total_seats - taken, 0)),
         notes=b.notes, status=b.status, is_past=b.end_date < today_ist(), photo_count=count, cover_url=cover,
     )
 
@@ -68,7 +70,8 @@ async def trek_summaries(db: AsyncSession, treks: list[Trek]) -> list[TrekSummar
         for b in upcoming[t.id]:
             left = max(b.total_seats - taken.get(b.id, 0), 0)
             if left > 0:
-                nb = NextBatch(id=b.id, start_date=b.start_date, end_date=b.end_date, price=b.price, seats_left=left)
+                nb = NextBatch(id=b.id, start_date=b.start_date, end_date=b.end_date, price=b.price, seats_left=left,
+                               is_this_weekend=is_this_weekend(b.start_date, status=b.status, seats_left=left))
                 break
         s = TrekSummary.model_validate(t)
         s.next_batch = nb

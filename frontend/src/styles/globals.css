@@ -1,0 +1,261 @@
+@import 'tailwindcss';
+@import '@fontsource/kalam/400.css';
+@import '@fontsource/kalam/700.css';
+@import '@fontsource-variable/fraunces';
+@import '@fontsource-variable/plus-jakarta-sans';
+@import '@fontsource-variable/jetbrains-mono';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ☀️ Monsoon Morning (light) */
+:root {
+  --background: #f5eedc;
+  --surface: #fbf7ee;
+  --surface-raised: #ffffff;
+  --surface-sunken: #eadfc4;
+  --foreground: #1c1a16;
+  --muted-foreground: #6b6355;
+  --heading: #1f4d3a;
+  --primary: #1f4d3a;
+  --primary-foreground: #fbf7ee;
+  --accent: #f5b700;
+  --accent-foreground: #1c1a16;
+  --cta: #f5b700;
+  --cta-foreground: #1c1a16;
+  --border: #d9c9a3;
+  --input: #d9c9a3;
+  --ring: #2e6b4f;
+  --success: #2e6b4f;
+  --warning: #b07c00;
+  --danger: #b23a3a;
+  --info: #2b7a9b;
+  --stamp: #b23a3a;
+  --map-land: #eadfc4;
+  --map-ink: #3d382f;
+  --map-pin: #1f4d3a;
+  --map-pin-active: #b23a3a;
+  --polaroid: #fffdf7;
+  --shadow-paper-v: 0 1px 0 #d9c9a3, 0 8px 24px -12px rgb(60 50 30 / 0.25);
+  --shadow-polaroid-v: 0 10px 30px -10px rgb(60 50 30 / 0.35);
+  --shadow-glow-v: 0 0 0 0 transparent;
+  --texture: url('/textures/paper-light.svg');
+}
+
+/* 🌙 Campfire Night (dark) */
+.dark {
+  --background: #0f1a14;
+  --surface: #16261d;
+  --surface-raised: #1f3a2c;
+  --surface-sunken: #0b140f;
+  --foreground: #f3eedf;
+  --muted-foreground: #a9b8ac;
+  --heading: #f5b700;
+  --primary: #f5b700;
+  --primary-foreground: #0f1a14;
+  --accent: #2e6b4f;
+  --accent-foreground: #f3eedf;
+  --cta: #f5b700;
+  --cta-foreground: #0f1a14;
+  --border: #2a4536;
+  --input: #2a4536;
+  --ring: #ffc93c;
+  --success: #8fbf9f;
+  --warning: #ffc93c;
+  --danger: #f07167;
+  --info: #7cc4e0;
+  --stamp: #e4572e;
+  --map-land: #16261d;
+  --map-ink: #8fbf9f;
+  --map-pin: #f5b700;
+  --map-pin-active: #ffc93c;
+  --polaroid: #f3eedf;
+  --shadow-paper-v: 0 1px 0 #2a4536, 0 8px 24px -12px rgb(0 0 0 / 0.6);
+  --shadow-polaroid-v: 0 10px 30px -10px rgb(0 0 0 / 0.7);
+  --shadow-glow-v: 0 0 0 4px rgb(245 183 0 / 0.15), 0 0 24px rgb(245 183 0 / 0.35);
+  --texture: url('/textures/paper-dark.svg');
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-surface-raised: var(--surface-raised);
+  --color-surface-sunken: var(--surface-sunken);
+  --color-foreground: var(--foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-heading: var(--heading);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-cta: var(--cta);
+  --color-cta-foreground: var(--cta-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-info: var(--info);
+  --color-stamp: var(--stamp);
+  --color-map-land: var(--map-land);
+  --color-map-ink: var(--map-ink);
+  --color-map-pin: var(--map-pin);
+  --color-map-pin-active: var(--map-pin-active);
+  --color-polaroid: var(--polaroid);
+  --color-whatsapp: #25d366;
+
+  --font-script: 'Kalam', cursive;
+  --font-display: 'Fraunces Variable', Georgia, serif;
+  --font-sans: 'Plus Jakarta Sans Variable', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+
+  --text-hero: clamp(2.75rem, 7vw, 5.25rem);
+  --text-hero--line-height: 0.95;
+  --text-display: clamp(2rem, 4vw, 3.25rem);
+  --text-display--line-height: 1.1;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+  --radius-polaroid: 2px;
+
+  --shadow-paper: var(--shadow-paper-v);
+  --shadow-polaroid: var(--shadow-polaroid-v);
+  --shadow-glow: var(--shadow-glow-v);
+
+  --animate-stamp: stamp 650ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
+  --animate-pin-pulse: pin-pulse 2s ease-out infinite;
+  --animate-wobble: wobble 500ms ease-in-out;
+}
+
+@keyframes stamp {
+  0% { transform: scale(2.2) rotate(-18deg); opacity: 0; }
+  60% { transform: scale(0.92) rotate(-8deg); opacity: 1; }
+  100% { transform: scale(1) rotate(-10deg); opacity: 1; }
+}
+@keyframes pin-pulse {
+  0% { box-shadow: 0 0 0 0 rgb(245 183 0 / 0.55); }
+  100% { box-shadow: 0 0 0 14px rgb(245 183 0 / 0); }
+}
+@keyframes wobble {
+  0%, 100% { transform: rotate(0); }
+  25% { transform: rotate(-10deg) scale(1.1); }
+  60% { transform: rotate(8deg); }
+}
+
+@layer base {
+  html { color-scheme: light; -webkit-tap-highlight-color: transparent; }
+  html.dark { color-scheme: dark; }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    background-image: var(--texture);
+    background-size: 300px;
+    min-height: 100dvh;
+  }
+  h1, h2, h3 { text-wrap: balance; }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  input, select, textarea { font: inherit; }
+}
+
+@layer utilities {
+  .tabular { font-variant-numeric: tabular-nums; }
+  .perforation { background-image: radial-gradient(circle, var(--background) 4px, transparent 4.5px); background-size: 16px 12px; background-repeat: repeat-x; background-position: center; }
+  .scrollbar-none { scrollbar-width: none; }
+  .scrollbar-none::-webkit-scrollbar { display: none; }
+}
+
+@layer components {
+  .review-note {
+    --note-paper: #fff4c4;
+    --note-edge: #e6d795;
+    position: relative;
+    border: 1px solid var(--note-edge);
+    border-radius: 12px;
+    background: var(--note-paper);
+    box-shadow: 0 2px 0 rgb(78 63 26 / 0.08), 0 10px 24px -16px rgb(54 44 24 / 0.5);
+    transform: rotate(-0.25deg);
+    transition: transform 180ms ease, box-shadow 180ms ease;
+  }
+  .review-note::before {
+    position: absolute;
+    top: -7px;
+    left: 50%;
+    width: 58px;
+    height: 17px;
+    border-right: 1px solid rgb(128 106 54 / 0.12);
+    border-left: 1px solid rgb(128 106 54 / 0.12);
+    background: rgb(245 183 0 / 0.28);
+    box-shadow: 0 1px 2px rgb(54 44 24 / 0.08);
+    content: '';
+    transform: translateX(-50%) rotate(-2deg);
+  }
+  .review-note::after {
+    position: absolute;
+    z-index: 1;
+    top: -12px;
+    left: 50%;
+    width: 12px;
+    height: 12px;
+    border: 1px solid #9f332a;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #ffd1c7 0 12%, #c94737 28% 65%, #8f2d25 78%);
+    box-shadow: 0 2px 2px rgb(54 30 24 / 0.3);
+    content: '';
+    transform: translateX(-50%);
+  }
+  .review-note:nth-child(3n + 2) {
+    --note-paper: #edf2dd;
+    --note-edge: #d3ddbb;
+    transform: rotate(0.25deg);
+  }
+  .review-note:nth-child(3n) {
+    --note-paper: #f9e9dc;
+    --note-edge: #ead2bf;
+    transform: rotate(-0.15deg);
+  }
+  .dark .review-note {
+    --note-paper: #1c3025;
+    --note-edge: #36513d;
+    box-shadow: 0 2px 0 rgb(0 0 0 / 0.18), 0 12px 26px -16px rgb(0 0 0 / 0.8);
+  }
+  .dark .review-note:nth-child(3n + 2) {
+    --note-paper: #24352a;
+    --note-edge: #405943;
+  }
+  .dark .review-note:nth-child(3n) {
+    --note-paper: #302f25;
+    --note-edge: #5a5037;
+  }
+  .dark .review-note::before {
+    border-color: rgb(255 255 255 / 0.08);
+    background: rgb(245 183 0 / 0.2);
+  }
+  @media (hover: hover) {
+    .review-note:hover {
+      z-index: 1;
+      box-shadow: 0 4px 0 rgb(78 63 26 / 0.08), 0 16px 28px -16px rgb(54 44 24 / 0.45);
+      transform: translateY(-2px) rotate(0);
+    }
+    .dark .review-note:hover {
+      box-shadow: 0 4px 0 rgb(0 0 0 / 0.18), 0 16px 28px -16px rgb(0 0 0 / 0.8);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+
+/* Keep Leaflet panes below the editor's dialogs, sidebar and toast layer. */
+.tb-location-map { isolation: isolate; background: var(--map-land); font-family: var(--font-sans); }
+.tb-location-marker { background: transparent; border: 0; }
+.tb-location-marker span {
+  display: block; width: 28px; height: 28px; border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg); background: var(--map-pin); border: 3px solid var(--surface);
+  box-shadow: 0 2px 6px #0006;
+}
+.tb-location-map .leaflet-control-zoom a,
+.tb-location-map .leaflet-control-attribution { background: var(--surface); color: var(--foreground); }
+.tb-location-map .leaflet-control-attribution a { color: var(--heading); }
+.dark .tb-location-map .leaflet-tile-pane { filter: brightness(.75) saturate(.7); }

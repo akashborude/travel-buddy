@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     BUSINESS_NAME: str = "TravelBuddy Tours & Treks"
     BUSINESS_PHONE: str = "919588622011"  # WhatsApp number, country code, digits only
     BUSINESS_EMAIL: str = ""
+    IG_MAX_POSTS: int = 90
+    IG_USERNAME: str = "travelbuddy.pune"
+    IG_CACHE_PATH: str = "instagram_cache.json"
     UPI_ID: str = "travelbuddy@upi"
     UPI_PAYEE_NAME: str = "TravelBuddy Tours and Treks"
     SEAT_HOLD_MINUTES: int = 30

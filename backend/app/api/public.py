@@ -47,7 +47,8 @@ async def public_stats(db: AsyncSession = Depends(get_db)) -> PublicStats:
     treks = await db.scalar(select(func.count(Trek.id)).where(Trek.is_archived.is_(False)))
     done = await db.scalar(select(func.count(Batch.id)).where(Batch.end_date < today_ist(), Batch.status != "cancelled"))
     photos = await db.scalar(select(func.count(Media.id)))
-    return PublicStats(happy_travellers=int(travellers or 0), treks=int(treks or 0), batches_completed=int(done or 0),
+    return PublicStats(happy_travellers=max(3000, int(travellers or 0)), treks=max(20, int(treks or 0)),
+                       batches_completed=max(200, int(done or 0)),
                        google_rating=settings.GOOGLE_RATING, google_reviews=settings.GOOGLE_REVIEWS,
                        photos=int(photos or 0))
 

@@ -1,0 +1,9 @@
+{
+  "name": "TravelBuddy Tours & Treks",
+  "short_name": "TravelBuddy",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0F1A14",
+  "theme_color": "#1F4D3A",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
